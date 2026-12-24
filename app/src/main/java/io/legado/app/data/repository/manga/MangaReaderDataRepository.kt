@@ -22,6 +22,7 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isLocalManga
 import io.legado.app.help.book.isLocalModified
+import io.legado.app.help.book.isRemoteMangaArchive
 import io.legado.app.help.book.readSimulating
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.source.getSourceType
@@ -71,7 +72,12 @@ class MangaReaderDataRepository(
         } else {
             database.bookDao.getBook(bookUrl)
         }) ?: throw NoStackTraceException(application.getString(R.string.no_book))
-        if (book.isLocal) {
+        if (book.isRemoteMangaArchive) {
+            // 远程 ZIP 直读：只读取中央目录确认可访问，不整包下载。
+            if (LocalMangaFiles.remoteArchiveEntries(book).isEmpty()) {
+                throw NoStackTraceException(application.getString(R.string.chapter_list_empty))
+            }
+        } else if (book.isLocal) {
             if (book.isLocalManga && !book.isLocalMangaArchive) {
                 LocalMangaFiles.checkDirectory(book)
             } else {

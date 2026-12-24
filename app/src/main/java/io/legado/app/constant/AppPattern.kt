@@ -46,6 +46,8 @@ object AppPattern {
     val bookFileRegex = Regex(".*\\.(txt|epub|umd|pdf|mobi|azw3|azw|md|markdown)", RegexOption.IGNORE_CASE)
     //压缩文件支持类型
     val archiveFileRegex = Regex(".*\\.(zip|cbz|rar|7z)$", RegexOption.IGNORE_CASE)
+    //ZIP 漫画图片条目
+    val imageFileRegex = Regex(".*\\.(jpg|jpeg|png|gif|webp|bmp|avif|heic|heif)$", RegexOption.IGNORE_CASE)
 
     /**
      * 所有标点

@@ -240,6 +240,7 @@ import io.legado.app.feature.explore.ExploreMainViewModel
 import io.legado.app.feature.onboarding.OnboardingViewModel
 import io.legado.app.help.coil.CoverFetcher
 import io.legado.app.help.coil.CoverInterceptor
+import io.legado.app.help.coil.RemoteArchiveFetcher
 import io.legado.app.help.config.ThemePackageManager
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.okHttpClientManga
@@ -606,6 +607,7 @@ val appModule = module {
                 add(SvgDecoder.Factory())
                 add(CoverInterceptor())
                 add(CoverFetcher.Factory(okHttpClient, okHttpClientManga))
+                add(RemoteArchiveFetcher.Factory())
             }
             .crossfade(true)
             .build()

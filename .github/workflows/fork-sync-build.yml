@@ -1,0 +1,126 @@
+name: Fork Sync and Build
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # 每小时检查一次上游 main；只有检测到新提交或人工触发时才编译。
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Fork Sync and Build-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync upstream main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Merge new upstream commits
+        id: sync
+        if: github.event_name != 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/HapeLee/legado-with-MD3.git
+          git fetch --no-tags upstream main
+          upstream_sha="$(git rev-parse upstream/main)"
+          echo "upstream=$upstream_sha"
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            echo "Fork already contains the latest upstream/main."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          else
+            if ! git merge --no-edit "$upstream_sha"; then
+              git merge --abort || true
+              echo "::error title=Upstream merge conflict::上游有更新，但与本地移植改动冲突。请手动合并 HapeLee/legado-with-MD3 的 main 后再推送。"
+              exit 1
+            fi
+            git push origin HEAD:main
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide whether to build
+        id: decide
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          UPSTREAM_UPDATED: ${{ steps.sync.outputs.updated }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" || "$UPSTREAM_UPDATED" == "true" ]]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Upstream has no new commits; skipping build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build core debug and R8 release
+    needs: sync
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout latest fork main and submodules
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare pinned UI forks
+        uses: ./.github/actions/prepare-ui-forks
+
+      - name: Remove Aliyun mirrors
+        shell: bash
+        run: sed -i '/maven.aliyun.com/d' settings.gradle
+
+      - name: Build appCore debug and release
+        shell: bash
+        run: |
+          chmod +x gradlew
+          bash scripts/run-gradle-with-retry.sh ./gradlew :app:assembleAppCoreDebug :app:assembleAppCoreRelease --no-daemon --no-configuration-cache
+
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: legado-fork-core-debug-${{ github.run_number }}-${{ github.sha }}
+          path: app/build/outputs/apk/appCore/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unsigned release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: legado-fork-core-release-unsigned-${{ github.run_number }}-${{ github.sha }}
+          path: app/build/outputs/apk/appCore/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -19,9 +19,9 @@ import kotlinx.coroutines.runBlocking
 import org.koin.core.context.GlobalContext
 
 class RemoteBookWebDav(
-    val rootBookUrl: String,
+    override val rootBookUrl: String,
     val authorization: Authorization,
-    val serverID: Long? = null
+    override val serverID: Long? = null
 ) : RemoteBookManager() {
 
     private val otherSettingsGateway get() = GlobalContext.get().get<OtherSettingsGateway>()

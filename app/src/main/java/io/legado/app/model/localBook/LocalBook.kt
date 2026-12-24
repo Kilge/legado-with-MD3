@@ -77,6 +77,9 @@ import java.io.InputStream
  */
 object LocalBook {
 
+    /** 远程 ZIP 直读书记录的 bookUrl 占位符前缀，真实地址保存在 origin 中。 */
+    const val REMOTE_PLACEHOLDER_PREFIX = "/remote/"
+
     /** 批量导入的单块提交规模；同时约束块事务持锁时长与书表失效次数 */
     private const val IMPORT_COMMIT_CHUNK = 200
 
@@ -530,7 +533,7 @@ object LocalBook {
     /**
      * 从文件分析书籍必要信息（书名 作者等）
      */
-    private fun analyzeNameAuthor(fileName: String): Pair<String, String> {
+    fun analyzeNameAuthor(fileName: String): Pair<String, String> {
         val tempFileName = fileName.substringBeforeLast(".")
         var name = ""
         var author = ""

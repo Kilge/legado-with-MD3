@@ -67,6 +67,8 @@ media = "1.8.0"
 media3 = "1.11.0"
 navigationCompose = "2.10.0"
 okhttp = "5.5.0"
+jcifs = "2.1.10"
+slf4j = "2.0.16"
 palette = "1.0.0"
 preference = "1.2.1"
 protobufJavalite = "4.26.1"
@@ -219,6 +221,8 @@ ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.re
 preference-ktx = { module = "androidx.preference:preference-ktx", version.ref = "preference" }
 
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+jcifs-ng = { module = "eu.agno3.jcifs:jcifs-ng", version.ref = "jcifs" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
 
 quick-chinese-transfer-core = { module = "com.github.liuyueyi.quick-chinese-transfer:quick-transfer-core", version.ref = "quickChineseTransfer" }

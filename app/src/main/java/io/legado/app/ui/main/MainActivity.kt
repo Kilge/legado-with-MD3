@@ -70,6 +70,7 @@ import io.legado.app.BuildConfig
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.AppConst.appInfo
+import io.legado.app.help.update.AppVariant
 import io.legado.app.constant.EventBus
 import io.legado.app.core.ui.player.playerUnderlaySemantics
 import io.legado.app.data.repository.BookRepository
@@ -466,7 +467,9 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
 
         lifecycleScope.launch {
             // 有新版本先提示更新，用户关闭后再走版本更新日志，避免两个弹窗叠在一起
-            if (shouldAutoCheckUpdate) {
+            // 自编译包（debug / 自签名）的 versionName 或签名与上游发布包不同，
+            // 不能把上游同版本或异构包当作可安装更新，否则每次冷启动都会误报。
+            if (shouldAutoCheckUpdate && appInfo.appVariant == AppVariant.OFFICIAL) {
                 checkUpdateOnStart()
             }
             //版本更新

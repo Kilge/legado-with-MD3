@@ -298,6 +298,8 @@ dependencies {
     implementation(project(":modules:book"))
     implementation(project(":modules:rhino"))
     implementation(libs.okhttp)
+    implementation(libs.jcifs.ng)
+    implementation(libs.slf4j.nop)
     implementation(fileTree(mapOf("dir" to "cronetlib", "include" to listOf("*.jar", "*.aar"))))
     implementation(libs.protobuf.javalite)
     implementation(libs.glide.glide)

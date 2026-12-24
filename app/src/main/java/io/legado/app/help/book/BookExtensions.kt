@@ -26,6 +26,7 @@ import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.RuleBigDataHelp
+import io.legado.app.help.remote.RemoteArchiveReader
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.localBook.readableMangaDirectoryUri
 import io.legado.app.ui.book.info.HighlightedTag
@@ -74,9 +75,19 @@ val Book.isLocal: Boolean
         return isType(BookType.local)
     }
 
-/** 本地漫画（图片目录或 CBZ/ZIP 压缩包）：旧文本阅读器会按电子书解析，读目录流必抛 EISDIR。 */
+/**
+ * 远程 ZIP 漫画直读记录：bookUrl 是占位符，真实压缩包在 origin 的 webDavTag 后面。
+ * 兼容 WebDAV Range 与 SMB 随机访问两类远程源。
+ */
+val Book.isRemoteMangaArchive: Boolean
+    get() = isArchive && isImage &&
+            bookUrl.startsWith(LocalBook.REMOTE_PLACEHOLDER_PREFIX) &&
+            RemoteArchiveReader.isRemoteArchiveUrl(getRemoteUrl())
+
+/** 本地漫画（图片目录或 CBZ/ZIP 压缩包），以及免下载直读的远程 ZIP 漫画。 */
 val Book.isLocalManga: Boolean
-    get() = isLocal && (isImage || originName.endsWith(".cbz", ignoreCase = true))
+    get() = isRemoteMangaArchive ||
+            (isLocal && (isImage || originName.endsWith(".cbz", ignoreCase = true)))
 
 /**
  * 阅读器统一分流（书架 / 详情页 / 各入口共用，勿再手写条件）：
@@ -663,6 +674,7 @@ fun Book.getBookSource(): BookSource? {
 }
 
 fun Book.isLocalModified(): Boolean {
+    if (isRemoteMangaArchive) return false
     return isLocal && LocalBook.getLastModified(this).getOrDefault(0L) > latestChapterTime
 }
 

@@ -11,8 +11,11 @@ import io.legado.app.exception.LocalMangaDirectoryEmptyException
 import io.legado.app.exception.LocalMangaDirectoryUnavailableException
 import io.legado.app.exception.TocEmptyException
 import io.legado.app.help.book.getLocalUri
+import io.legado.app.help.book.getRemoteUrl
 import io.legado.app.help.book.isArchive
 import io.legado.app.help.book.isImage
+import io.legado.app.help.book.isRemoteMangaArchive
+import io.legado.app.help.remote.RemoteArchiveReader
 import io.legado.app.utils.AlphanumComparator
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.compress.LibArchiveUtils
@@ -47,6 +50,8 @@ internal val Book.isLocalMangaArchive: Boolean
 
 internal const val LEGACY_FLAT_MANGA_CHAPTER_URL = "local-manga://chapter/0"
 
+internal data class RemoteMangaArchiveEntry(val path: String, val entryName: String)
+
 internal object LocalMangaFiles {
     fun chapters(book: Book): List<BookChapter> {
         val firstPages = mutableMapOf<String, String>()
@@ -57,7 +62,9 @@ internal object LocalMangaFiles {
                 firstPages[title] = path
             }
         }
-        if (book.isLocalMangaArchive) {
+        if (book.isRemoteMangaArchive) {
+            remoteArchiveEntries(book).map(RemoteMangaArchiveEntry::path).forEach(::visit)
+        } else if (book.isLocalMangaArchive) {
             val archive = FileDoc.fromUri(book.getLocalUri(), false)
             relativeMangaArchivePaths(archiveImageEntries(archive)).forEach(::visit)
         } else {
@@ -81,6 +88,8 @@ internal object LocalMangaFiles {
      * 用户手动设置过封面（customCoverUrl）时不生成，避免覆盖自定义封面。
      */
     fun upBookCover(book: Book) {
+        // 远程 ZIP 漫画按需读取，不为了封面解压或整包下载。
+        if (book.isRemoteMangaArchive) return
         if (!book.isLocalMangaArchive || !book.customCoverUrl.isNullOrEmpty()) return
         val coverPath = LocalBook.getCoverPath(book)
         val coverFile = File(coverPath)
@@ -112,6 +121,20 @@ internal object LocalMangaFiles {
         archive.openReadPfd().getOrThrow().use {
             LibArchiveUtils.getFilesName(it, ::isLocalMangaImage)
         }
+
+    /** 远程 ZIP 内图片条目：path 用于章节分组的相对路径，entryName 用于原始 zip 条目读取。 */
+    fun remoteArchiveEntries(book: Book): List<RemoteMangaArchiveEntry> {
+        val zipUrl = book.getRemoteUrl() ?: throw FileNotFoundException("远程压缩包地址不存在")
+        val rawEntries = RemoteArchiveReader.listEntries(zipUrl).filter(::isLocalMangaImage)
+        val relativePaths = relativeMangaArchivePaths(rawEntries)
+        return if (relativePaths.size == rawEntries.size) {
+            rawEntries.zip(relativePaths) { entryName, relative ->
+                RemoteMangaArchiveEntry(relative, entryName)
+            }
+        } else {
+            rawEntries.map { RemoteMangaArchiveEntry(it, it) }
+        }
+    }
 
     private fun writeArchiveCover(book: Book, coverFile: File): Boolean {
         val archive = FileDoc.fromUri(book.getLocalUri(), false)

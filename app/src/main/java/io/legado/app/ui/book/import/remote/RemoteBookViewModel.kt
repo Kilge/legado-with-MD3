@@ -16,10 +16,11 @@ import io.legado.app.data.repository.RemoteBookRepository
 import io.legado.app.domain.gateway.ImportBookSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.book.isRemoteMangaArchive
 import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.remote.RemoteBook
-import io.legado.app.model.remote.RemoteBookWebDav
+import io.legado.app.model.remote.RemoteBookManager
 import io.legado.app.ui.widget.components.list.InteractionState
 import io.legado.app.ui.widget.components.list.ListUiState
 import io.legado.app.ui.widget.components.list.SelectableItem
@@ -126,7 +127,7 @@ class RemoteBookViewModel(
         val interaction: InteractionState = InteractionState(isLoading = true),
         val searchKey: String = "",
         val selectedIds: Set<String> = emptySet(),
-        val remoteBookWebDav: RemoteBookWebDav? = null,
+        val remoteBookManager: RemoteBookManager? = null,
         val isDefaultWebdav: Boolean = false,
         val selectedServerId: Long = AppConst.DEFAULT_WEBDAV_ID
     )
@@ -228,22 +229,22 @@ class RemoteBookViewModel(
         viewModelScope.launch {
             try {
                 val selectedServerId = importBookSettingsGateway.currentSettings.remoteServerId
-                val webDav = repository.createWebDav(selectedServerId)
-                if (webDav != null) {
+                val remoteManager = repository.createRemoteBookManager(selectedServerId)
+                if (remoteManager != null) {
                     _state.update {
                         it.copy(
-                            remoteBookWebDav = webDav,
+                            remoteBookManager = remoteManager,
                             isDefaultWebdav = false,
                             selectedServerId = selectedServerId
                         )
                     }
                     onSuccess()
                 } else {
-                    val defaultWebDav = repository.getDefaultBookWebDav()
+                    val defaultWebDav: RemoteBookManager? = repository.getDefaultBookWebDav()
                         ?: throw NoStackTraceException("webDav没有配置")
                     _state.update {
                         it.copy(
-                            remoteBookWebDav = defaultWebDav,
+                            remoteBookManager = defaultWebDav,
                             isDefaultWebdav = true,
                             selectedServerId = AppConst.DEFAULT_WEBDAV_ID
                         )
@@ -261,10 +262,10 @@ class RemoteBookViewModel(
         _state.update { it.copy(interaction = it.interaction.copy(isLoading = true)) }
         viewModelScope.launch {
             try {
-                val webDav = _state.value.remoteBookWebDav
+                val remoteManager = _state.value.remoteBookManager
                     ?: throw NoStackTraceException("没有配置webDav")
                 val bookList = withContext(Dispatchers.IO) {
-                    repository.loadBooks(webDav, path)
+                    repository.loadBooks(remoteManager, path)
                 }
                 _state.update { it.copy(remoteBooks = bookList) }
             } catch (e: Exception) {
@@ -279,17 +280,25 @@ class RemoteBookViewModel(
     suspend fun addToBookshelf(remoteBooks: Set<RemoteBook>): Result<Unit> {
         _state.update { it.copy(interaction = it.interaction.copy(isUploading = true)) }
         return try {
-            val webDav = _state.value.remoteBookWebDav
+            val remoteManager = _state.value.remoteBookManager
                 ?: throw NoStackTraceException("没有配置webDav")
 
             withContext(Dispatchers.IO) {
                 remoteBooks.forEach { remoteBook ->
-                    val downloadBookUri = repository.downloadBook(webDav, remoteBook)
-                    LocalBook.importFiles(downloadBookUri).forEach { book ->
-                        book.origin = BookType.webDavTag + CustomUrl(remoteBook.path)
-                            .putAttribute("serverID", webDav.serverID)
-                            .toString()
-                        book.save()
+                    if (!remoteBook.isDir &&
+                        ArchiveUtils.isArchive(remoteBook.filename) &&
+                        repository.isComicArchive(remoteManager, remoteBook)
+                    ) {
+                        // 远程 ZIP 漫画免下载加入书架，打开时按需读取。
+                        repository.addRemoteArchiveDirect(remoteManager, remoteBook)
+                    } else {
+                        val downloadBookUri = repository.downloadBook(remoteManager, remoteBook)
+                        LocalBook.importFiles(downloadBookUri).forEach { book ->
+                            book.origin = BookType.webDavTag + CustomUrl(remoteBook.path)
+                                .putAttribute("serverID", remoteManager.serverID)
+                                .toString()
+                            book.save()
+                        }
                     }
                 }
             }
@@ -425,8 +434,13 @@ class RemoteBookViewModel(
         }
         viewModelScope.launch {
             val downloadFileName = remoteBook.filename
+            val existingBook = getLocalBook(downloadFileName)
+            if (existingBook?.isRemoteMangaArchive == true) {
+                _effects.emit(RemoteBookEffect.OpenBook(existingBook))
+                return@launch
+            }
             if (!ArchiveUtils.isArchive(downloadFileName)) {
-                getLocalBook(downloadFileName)?.let {
+                existingBook?.let {
                     _effects.emit(RemoteBookEffect.OpenBook(it))
                 }
                 return@launch

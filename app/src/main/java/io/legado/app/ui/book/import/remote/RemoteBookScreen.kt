@@ -484,10 +484,12 @@ private fun ServerConfigSheetContent(
     onCancel: () -> Unit
 ) {
     var name by remember { mutableStateOf(server?.name ?: "") }
+    var type by remember { mutableStateOf(server?.type ?: Server.TYPE.WEBDAV) }
     val configJson = remember { server?.getConfigJsonObject() ?: JSONObject() }
     var url by remember { mutableStateOf(configJson.optString("url")) }
     var username by remember { mutableStateOf(configJson.optString("username")) }
     var password by remember { mutableStateOf(configJson.optString("password")) }
+    var path by remember { mutableStateOf(configJson.optString("path")) }
     var passwordVisible by remember { mutableStateOf(false) }
 
     Column(
@@ -505,11 +507,31 @@ private fun ServerConfigSheetContent(
             singleLine = true
         )
         Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SmallPlainButton(
+                onClick = { type = Server.TYPE.WEBDAV },
+                text = "WebDAV",
+                selected = type == Server.TYPE.WEBDAV,
+                containerColor = if (type == Server.TYPE.WEBDAV) LegadoTheme.colorScheme.secondaryContainer else null,
+                contentColor = if (type == Server.TYPE.WEBDAV) LegadoTheme.colorScheme.onSecondaryContainer else LegadoTheme.colorScheme.onSurfaceVariant
+            )
+            SmallPlainButton(
+                onClick = { type = Server.TYPE.SMB },
+                text = "SMB",
+                selected = type == Server.TYPE.SMB,
+                containerColor = if (type == Server.TYPE.SMB) LegadoTheme.colorScheme.secondaryContainer else null,
+                contentColor = if (type == Server.TYPE.SMB) LegadoTheme.colorScheme.onSecondaryContainer else LegadoTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         AppTextField(
             value = url,
             onValueChange = { url = it },
             backgroundColor = LegadoTheme.colorScheme.onSheetContent,
-            label = "URL",
+            label = if (type == Server.TYPE.SMB) "SMB 地址（如 smb://主机/共享目录）" else "URL",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -543,17 +565,28 @@ private fun ServerConfigSheetContent(
             }
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+        AppTextField(
+            value = path,
+            onValueChange = { path = it },
+            backgroundColor = LegadoTheme.colorScheme.onSheetContent,
+            label = "目录（可选）",
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
 
         ConfirmDismissButtonsRow(
             modifier = Modifier.fillMaxWidth(),
             onDismiss = onCancel,
             onConfirm = {
-                val newServer = server?.copy(name = name) ?: Server(name = name)
+                val newServer = server?.copy(name = name, type = type) ?: Server(name = name, type = type)
                 val newConfig = JSONObject().apply {
                     put("url", url)
                     put("username", username)
                     put("password", password)
+                    put("path", path)
                 }
                 newServer.config = newConfig.toString()
                 onSave(newServer)

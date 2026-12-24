@@ -7,6 +7,9 @@ import io.legado.app.domain.model.manga.MangaChapterContent
 import io.legado.app.domain.model.manga.MangaPageContent
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.getLocalUri
+import io.legado.app.help.book.getRemoteUrl
+import io.legado.app.help.book.isRemoteMangaArchive
+import io.legado.app.help.remote.RemoteArchiveReader
 import io.legado.app.model.localBook.LEGACY_FLAT_MANGA_CHAPTER_URL
 import io.legado.app.model.localBook.LocalMangaFiles
 import io.legado.app.model.localBook.groupLocalMangaPages
@@ -23,7 +26,13 @@ internal class LocalMangaLoader(private val cacheRoot: File) : AutoCloseable {
 
     @Synchronized
     fun load(book: Book, chapter: BookChapter): MangaChapterContent {
-        val images = if (book.isLocalMangaArchive) {
+        val images = if (book.isRemoteMangaArchive) {
+            val zipUrl = book.getRemoteUrl()
+                ?: throw NoStackTraceException("远程压缩包地址不存在")
+            LocalMangaFiles.remoteArchiveEntries(book).map { entry ->
+                ImageEntry(entry.path, RemoteArchiveReader.buildUrl(zipUrl, entry.entryName))
+            }
+        } else if (book.isLocalMangaArchive) {
             val uri = book.getLocalUri()
             extractedBooks.getOrPut(book.bookUrl) { extract(uri) }.images
         } else buildList {

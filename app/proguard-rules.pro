@@ -91,6 +91,14 @@
 -keep class cn.hutool.core.util.**{*;}
 -dontwarn cn.hutool.**
 
+# jcifs-ng 的 SMB NTLM 认证通过反射加载可选的 BouncyCastle MD4 提供者；
+# debug 包不混淆可正常运行，release 必须保留 provider 及其算法类，否则报 no such algorithm: MD4 for provider BC。
+-keep class jcifs.** { *; }
+-keep class org.bouncycastle.** { *; }
+-dontwarn jcifs.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.slf4j.**
+
 -keep class okhttp3.*{*;}
 -keep class okio.*{*;}
 -keep class com.jayway.jsonpath.*{*;}
