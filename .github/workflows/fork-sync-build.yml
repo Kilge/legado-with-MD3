@@ -103,11 +103,19 @@ jobs:
         shell: bash
         run: sed -i '/maven.aliyun.com/d' settings.gradle
 
-      - name: Build appCore debug and release
+      # debug 与 R8 release 同时编译会并行启动两套 Kotlin 编译器，
+      # GitHub 标准 runner 内存不足。拆成两次独立的单任务调用，避免 OOM。
+      - name: Build appCore debug APK
         shell: bash
         run: |
           chmod +x gradlew
-          bash scripts/run-gradle-with-retry.sh ./gradlew :app:assembleAppCoreDebug :app:assembleAppCoreRelease --no-daemon --no-configuration-cache
+          bash scripts/run-gradle-with-retry.sh ./gradlew :app:assembleAppCoreDebug --no-daemon --no-configuration-cache --no-parallel --max-workers=1
+
+      - name: Build appCore R8 release APK
+        shell: bash
+        run: |
+          chmod +x gradlew
+          bash scripts/run-gradle-with-retry.sh ./gradlew :app:assembleAppCoreRelease --no-daemon --no-configuration-cache --no-parallel --max-workers=1
 
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
