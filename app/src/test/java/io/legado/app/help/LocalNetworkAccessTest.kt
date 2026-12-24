@@ -68,6 +68,15 @@ class LocalNetworkAccessTest {
     }
 
     @Test
+    fun `smb hosts use the same local network definition`() {
+        assertTrue("smb://192.168.100.2".targetsLocalNetwork())
+        assertTrue("smb://192.168.100.2/HDD/图书".targetsLocalNetwork())
+        assertTrue("smb://nas.local/HDD".targetsLocalNetwork())
+        assertFalse("smb://8.8.8.8/HDD".targetsLocalNetwork())
+        assertFalse("smb://127.0.0.1/share".targetsLocalNetwork())
+    }
+
+    @Test
     fun `permission is required from api 37 but not below`() {
         assertFalse(LocalNetworkAccess.isRequired(36))
         assertTrue(LocalNetworkAccess.isRequired(37))

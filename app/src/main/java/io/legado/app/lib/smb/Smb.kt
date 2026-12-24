@@ -4,6 +4,9 @@ import android.net.Uri
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Server
+import io.legado.app.help.LocalNetworkAccess
+import io.legado.app.help.LocalNetworkPermissionRequiredException
+import io.legado.app.help.targetsLocalNetwork
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.CustomUrl
 import jcifs.CIFSContext
@@ -41,6 +44,15 @@ class Smb(val url: String, val config: Server.SmbConfig) {
             return URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         }
 
+        internal fun normalizeUrl(path: String): String {
+            val normalized = path.trim().replace('\\', '/')
+            return when {
+                normalized.startsWith("smb://", true) -> normalized
+                normalized.startsWith("//") -> "smb:$normalized"
+                else -> "smb://$normalized"
+            }
+        }
+
     }
 
     private val context: CIFSContext by lazy {
@@ -53,13 +65,17 @@ class Smb(val url: String, val config: Server.SmbConfig) {
     }
 
     private fun getSmbFile(path: String): SmbFile {
-        val normalized = path.trim().replace('\\', '/')
-        val smbUrl = when {
-            normalized.startsWith("smb://", true) -> normalized
-            normalized.startsWith("//") -> "smb:$normalized"
-            else -> "smb://$normalized"
+        return SmbFile(normalizeUrl(path), context)
+    }
+
+    /**
+     * jcifs-ng 直接使用 Socket，不经过 OkHttp 的本地网络拦截器；Android 17+ 缺权限时
+     * 系统会静默丢包，列表读取还会被 runCatching 吞成空目录。必须在发请求前显式检查。
+     */
+    private fun requireLocalNetworkPermission() {
+        if (!LocalNetworkAccess.isGranted(appCtx) && normalizeUrl(url).targetsLocalNetwork()) {
+            throw LocalNetworkPermissionRequiredException()
         }
-        return SmbFile(smbUrl, context)
     }
 
     private fun getDirSmbFile(path: String): SmbFile {
@@ -84,6 +100,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 获取当前url文件信息
      */
     suspend fun getSmbFileInfo(): SmbFileInfo? {
+        requireLocalNetworkPermission()
         return withContext(Dispatchers.IO) {
             kotlin.runCatching {
                 getFileInfo(getSmbFile(url))
@@ -95,6 +112,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 列出当前路径下的文件
      */
     suspend fun listFiles(): List<SmbFileInfo> {
+        requireLocalNetworkPermission()
         return withContext(Dispatchers.IO) {
             val fileList = kotlin.runCatching {
                 getDirSmbFile(url).listFiles()
@@ -111,6 +129,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 根据自己的URL,在远程处创建对应的文件夹
      */
     suspend fun makeAsDir() {
+        requireLocalNetworkPermission()
         withContext(Dispatchers.IO) {
             kotlin.runCatching {
                 val smbFile = getDirSmbFile(url)
@@ -128,6 +147,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 下载文件,返回输入流
      */
     suspend fun downloadInputStream(): InputStream {
+        requireLocalNetworkPermission()
         return withContext(Dispatchers.IO) {
             val smbFile = getSmbFile(url)
             if (!smbFile.exists()) throw SmbException("文件不存在\n${smbFile.getCanonicalPath()}")
@@ -139,6 +159,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 打开远程文件随机访问(用于压缩包内按需读取)
      */
     fun randomAccess(): SmbRandomAccessFile {
+        requireLocalNetworkPermission()
         return SmbRandomAccessFile(getSmbFile(url), "r")
     }
 
@@ -146,6 +167,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 上传文件到当前目录
      */
     suspend fun upload(file: File, fileName: String) {
+        requireLocalNetworkPermission()
         withContext(Dispatchers.IO) {
             if (!file.exists()) throw SmbException("文件不存在")
             file.inputStream().use {
@@ -158,6 +180,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 上传文件到当前目录
      */
     suspend fun upload(uri: Uri, fileName: String) {
+        requireLocalNetworkPermission()
         withContext(Dispatchers.IO) {
             val inputStream = kotlin.runCatching {
                 appCtx.contentResolver.openInputStream(uri)
@@ -183,6 +206,7 @@ class Smb(val url: String, val config: Server.SmbConfig) {
      * 删除文件/文件夹(支持非空文件夹)
      */
     suspend fun delete() {
+        requireLocalNetworkPermission()
         withContext(Dispatchers.IO) {
             deleteRecursive(getSmbFile(url))
         }

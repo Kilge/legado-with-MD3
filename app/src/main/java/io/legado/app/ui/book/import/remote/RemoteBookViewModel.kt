@@ -17,6 +17,7 @@ import io.legado.app.domain.gateway.ImportBookSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.isRemoteMangaArchive
+import io.legado.app.help.LocalNetworkPermissionRequiredException
 import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.remote.RemoteBook
@@ -98,6 +99,7 @@ sealed interface RemoteBookIntent {
     data class ImportArchiveConfirmed(val fileDoc: FileDoc, val fileName: String) : RemoteBookIntent
     data class DeleteServer(val server: Server) : RemoteBookIntent
     data class SaveServer(val server: Server) : RemoteBookIntent
+    data object RetryAfterLocalNetworkPermission : RemoteBookIntent
 }
 
 sealed interface RemoteBookEffect {
@@ -107,6 +109,7 @@ sealed interface RemoteBookEffect {
     data class ShowImportArchiveDialog(val fileDoc: FileDoc, val fileName: String) : RemoteBookEffect
     data class ShowDownloadArchiveDialog(val remoteBook: RemoteBook) : RemoteBookEffect
     data class ShowToast(val message: String) : RemoteBookEffect
+    data object RequestLocalNetworkPermission : RemoteBookEffect
 }
 
 class RemoteBookViewModel(
@@ -139,6 +142,7 @@ class RemoteBookViewModel(
     )
     private val _effects = MutableSharedFlow<RemoteBookEffect>(extraBufferCapacity = 1)
     val effects = _effects.asSharedFlow()
+    private var pendingLocalNetworkAction: RemoteBookIntent? = null
 
     fun dispatch(intent: RemoteBookIntent) {
         when (intent) {
@@ -169,7 +173,14 @@ class RemoteBookViewModel(
             )
             is RemoteBookIntent.DeleteServer -> deleteServer(intent.server)
             is RemoteBookIntent.SaveServer -> saveServer(intent.server)
+            RemoteBookIntent.RetryAfterLocalNetworkPermission -> retryAfterLocalNetworkPermission()
         }
+    }
+
+    private fun retryAfterLocalNetworkPermission() {
+        val action = pendingLocalNetworkAction ?: return
+        pendingLocalNetworkAction = null
+        dispatch(action)
     }
 
     private fun onBookFolderPicked(uri: android.net.Uri?) {
@@ -251,6 +262,10 @@ class RemoteBookViewModel(
                     }
                     onSuccess()
                 }
+            } catch (e: LocalNetworkPermissionRequiredException) {
+                pendingLocalNetworkAction = RemoteBookIntent.Initialize
+                _effects.tryEmit(RemoteBookEffect.RequestLocalNetworkPermission)
+                _state.update { it.copy(interaction = it.interaction.copy(isLoading = false)) }
             } catch (e: Exception) {
                 _effects.tryEmit(RemoteBookEffect.ShowToast("初始化webDav出错:${e.localizedMessage}"))
                 _state.update { it.copy(interaction = it.interaction.copy(isLoading = false)) }
@@ -268,6 +283,9 @@ class RemoteBookViewModel(
                     repository.loadBooks(remoteManager, path)
                 }
                 _state.update { it.copy(remoteBooks = bookList) }
+            } catch (e: LocalNetworkPermissionRequiredException) {
+                pendingLocalNetworkAction = RemoteBookIntent.Refresh
+                _effects.tryEmit(RemoteBookEffect.RequestLocalNetworkPermission)
             } catch (e: Exception) {
                 AppLog.put("获取webDav书籍出错\n${e.localizedMessage}", e)
                 _effects.tryEmit(RemoteBookEffect.ShowToast("获取webDav书籍出错\n${e.localizedMessage}"))
@@ -305,6 +323,10 @@ class RemoteBookViewModel(
 
             _state.update { it.copy(selectedIds = emptySet()) }
             Result.success(Unit)
+        } catch (e: LocalNetworkPermissionRequiredException) {
+            pendingLocalNetworkAction = RemoteBookIntent.AddBooks(remoteBooks)
+            _effects.tryEmit(RemoteBookEffect.RequestLocalNetworkPermission)
+            Result.failure(e)
         } catch (e: SecurityException) {
             _effects.emit(RemoteBookEffect.RequestBookFolderPicker(defaultBookTreeUri()))
             Result.failure(e)

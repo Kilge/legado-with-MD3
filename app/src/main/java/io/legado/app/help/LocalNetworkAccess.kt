@@ -35,6 +35,9 @@ object LocalNetworkAccess {
         ) == PackageManager.PERMISSION_GRANTED
 }
 
+/** 本机访问局域网资源前发现尚未获得 Android 17+ 本地网络权限。 */
+class LocalNetworkPermissionRequiredException : Exception("需要本地网络权限")
+
 /**
  * URL（允许不带 scheme）是否指向需要本地网络权限的地址。只有这类地址受本地网络保护约束，
  * 访问公网 API、回环地址都不需要该权限，不能无条件打扰用户。

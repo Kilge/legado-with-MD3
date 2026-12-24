@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.import.remote
 
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -115,6 +116,15 @@ fun RemoteBookRouteScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.dispatch(RemoteBookIntent.RetryAfterLocalNetworkPermission)
+        } else {
+            context.toastOnUi(R.string.local_network_permission_required)
+        }
+    }
     var dialogState by remember { mutableStateOf<RemoteBookDialog?>(null) }
     var showSheet by remember { mutableStateOf<RemoteBookSheet?>(null) }
     val selectDocTree = rememberLauncherForActivityResult(
@@ -247,6 +257,8 @@ fun RemoteBookRouteScreen(
                 }
 
                 is RemoteBookEffect.ShowToast -> context.toastOnUi(effect.message)
+                RemoteBookEffect.RequestLocalNetworkPermission ->
+                    localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
             }
         }
     }
