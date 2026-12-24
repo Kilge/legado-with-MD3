@@ -25,6 +25,7 @@ import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.domain.model.settings.ReadSettings
 import io.legado.app.domain.usecase.CacheBookChaptersUseCase
 import io.legado.app.model.cache.CacheDownloadRequest
+import io.legado.app.ui.book.manga.config.MangaScrollMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,7 @@ class MangaReaderViewModelNavigationTest {
     private lateinit var database: AppDatabase
     private lateinit var imageLoader: ImageLoader
     private lateinit var session: FakeSession
+    private lateinit var mangaSettings: MangaSettingsGateway
 
     @Before
     fun setUp() {
@@ -351,6 +353,53 @@ class MangaReaderViewModelNavigationTest {
         )
     }
 
+    @Test
+    fun `reading layout is shared globally and ignores legacy per-book overrides`() =
+        runTest(dispatcher) {
+            val reader = createReader()
+            runCurrent()
+            val book = requireNotNull(session.state.value.book)
+            // 旧版本菜单可能给当前漫画留下单独设置；它不应再压过全局布局。
+            session.state.value = session.state.value.copy(
+                book = book.copy(
+                    scrollMode = MangaScrollMode.PAGE_LEFT_TO_RIGHT,
+                    sidePaddingDp = 25,
+                )
+            )
+            runCurrent()
+            assertEquals(MangaScrollMode.WEBTOON, reader.uiState.value.settings.scrollMode)
+            assertEquals(0, reader.uiState.value.settings.sidePaddingPercent)
+
+            reader.onIntent(
+                MangaReaderIntent.UpdateSetting(
+                    MangaReaderSettingKey.SCROLL_MODE,
+                    MangaScrollMode.PAGE_RIGHT_TO_LEFT,
+                )
+            )
+            runCurrent()
+            assertEquals(MangaScrollMode.PAGE_RIGHT_TO_LEFT, mangaSettings.currentSettings.scrollMode)
+            assertEquals(MangaScrollMode.PAGE_RIGHT_TO_LEFT, reader.uiState.value.settings.scrollMode)
+
+            reader.onIntent(
+                MangaReaderIntent.UpdateSetting(MangaReaderSettingKey.SIDE_PADDING, 18)
+            )
+            runCurrent()
+            assertEquals(18, mangaSettings.currentSettings.webtoonSidePaddingDp)
+            assertEquals(18, reader.uiState.value.settings.sidePaddingPercent)
+
+            // 切到另一本仍带不同旧覆盖值的漫画，继续沿用同一份全局布局。
+            session.state.value = session.state.value.copy(
+                book = book.copy(
+                    bookUrl = "another-book",
+                    scrollMode = MangaScrollMode.WEBTOON_WITH_GAP,
+                    sidePaddingDp = 42,
+                )
+            )
+            runCurrent()
+            assertEquals(MangaScrollMode.PAGE_RIGHT_TO_LEFT, reader.uiState.value.settings.scrollMode)
+            assertEquals(18, reader.uiState.value.settings.sidePaddingPercent)
+        }
+
     private fun createReader(): MangaReaderViewModel {
         val manga = object : MangaSettingsGateway {
             override val settings = MutableStateFlow(MangaSettings(hideTitle = true))
@@ -359,6 +408,7 @@ class MangaReaderViewModelNavigationTest {
                 settings.value = transform(settings.value)
             }
         }
+        mangaSettings = manga
         val other = object : OtherSettingsGateway {
             override val settings = MutableStateFlow(OtherSettings())
             override val currentSettings get() = settings.value

@@ -36,8 +36,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import splitties.init.appCtx
 
 /** 会把下载百分比写进 UiState 的页窗口：当前页前后各若干项。 */
@@ -56,7 +54,6 @@ class MangaReaderViewModel(
 
     private var refreshContentJob: Job? = null
     private var latestMangaSettings = mangaSettingsGateway.currentSettings
-    private val bookConfigWriteMutex = Mutex()
     private var pendingExplicitChapterIndex: Int? = null
     private var pagerScrollInProgress = false
     private var deferredReadySession: MangaSessionState? = null
@@ -906,18 +903,11 @@ class MangaReaderViewModel(
         val enabled = value != 0
         when (key) {
             MangaReaderSettingKey.SCROLL_MODE -> {
-                persistBookConfig {
-                    readerSession.state.value.book?.bookUrl?.let { bookUrl ->
-                        actionRepository.updateReadConfig(bookUrl) { mangaScrollMode = value }
-                    }
-                }
+                // 阅读布局全应用统一：阅读器内的修改与设置页共用同一份全局配置。
+                updateMangaPreference { it.copy(scrollMode = value) }
             }
             MangaReaderSettingKey.SIDE_PADDING -> {
-                persistBookConfig {
-                    readerSession.state.value.book?.bookUrl?.let { bookUrl ->
-                        actionRepository.updateReadConfig(bookUrl) { webtoonSidePaddingDp = value }
-                    }
-                }
+                updateMangaPreference { it.copy(webtoonSidePaddingDp = value) }
             }
             MangaReaderSettingKey.BACKGROUND_RED,
             MangaReaderSettingKey.BACKGROUND_GREEN,
@@ -1033,12 +1023,6 @@ class MangaReaderViewModel(
     private fun updateMangaPreference(transform: (MangaSettings) -> MangaSettings) {
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             mangaSettingsGateway.update(transform)
-        }
-    }
-
-    private fun persistBookConfig(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            bookConfigWriteMutex.withLock { block() }
         }
     }
 
@@ -1465,9 +1449,9 @@ class MangaReaderViewModel(
         val footer = GSON.fromJsonObject<MangaFooterConfig>(settings.footerConfig)
             .getOrNull() ?: MangaFooterConfig()
         return MangaReaderSettings(
-        scrollMode = readerSession.state.value.book?.scrollMode ?: settings.scrollMode,
-        sidePaddingPercent = readerSession.state.value.book?.sidePaddingDp
-            ?: settings.webtoonSidePaddingDp,
+        // 全局阅读布局对所有漫画生效；旧版 Book.ReadConfig 中的每书覆盖值不再参与解析。
+        scrollMode = settings.scrollMode,
+        sidePaddingPercent = settings.webtoonSidePaddingDp,
         backgroundColor = Color(settings.background),
         autoBackground = settings.autoBackground,
         pageScaleType = settings.pageScaleType,
