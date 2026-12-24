@@ -531,7 +531,7 @@ private fun ServerConfigSheetContent(
             value = url,
             onValueChange = { url = it },
             backgroundColor = LegadoTheme.colorScheme.onSheetContent,
-            label = if (type == Server.TYPE.SMB) "SMB 地址（如 smb://主机/共享目录）" else "URL",
+            label = if (type == Server.TYPE.SMB) "SMB 地址（主机即可，如 smb://主机）" else "URL",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -570,7 +570,7 @@ private fun ServerConfigSheetContent(
             value = path,
             onValueChange = { path = it },
             backgroundColor = LegadoTheme.colorScheme.onSheetContent,
-            label = "目录（可选）",
+            label = if (type == Server.TYPE.SMB) "目录/路径（可选，如 HDD/图书）" else "目录（可选）",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )

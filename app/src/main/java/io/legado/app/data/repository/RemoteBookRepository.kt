@@ -41,16 +41,20 @@ class RemoteBookRepository(
     private val appDb: AppDatabase
 ) {
 
-    private fun createFromServer(server: Server): RemoteBookManager? {
-        return when (server.type) {
+    private suspend fun createFromServer(server: Server): RemoteBookManager? =
+        withContext(Dispatchers.IO) {
+            val manager = when (server.type) {
             Server.TYPE.WEBDAV -> server.getWebDavConfig()?.let { config ->
                 RemoteBookWebDav(server.getWebDavRootUrl(), Authorization(config), server.id)
             }
             Server.TYPE.SMB -> server.getSmbConfig()?.let { config ->
                 RemoteBookSmb(server.getSmbRootUrl(), config, server.id)
             }
+            } ?: return@withContext null
+            // 目录探测/认证是阻塞网络 IO，不能放在主编排线程。
+            manager.ensureRootDirectory()
+            manager
         }
-    }
 
     private suspend fun getRemoteManagerByBook(book: Book): RemoteBookManager? {
         val remoteUrl = book.getRemoteUrl()
@@ -122,7 +126,11 @@ class RemoteBookRepository(
     suspend fun createWebDav(serverId: Long): RemoteBookWebDav? {
         val server = appDb.serverDao.get(serverId) ?: return null
         val config = server.getWebDavConfig() ?: return null
-        return RemoteBookWebDav(server.getWebDavRootUrl(), Authorization(config), serverId)
+        return withContext(Dispatchers.IO) {
+            RemoteBookWebDav(server.getWebDavRootUrl(), Authorization(config), serverId).also {
+                it.ensureRootDirectory()
+            }
+        }
     }
 
     fun getDefaultBookWebDav(): RemoteBookWebDav? = AppWebDav.defaultBookWebDav

@@ -15,7 +15,6 @@ import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.isContentScheme
-import kotlinx.coroutines.runBlocking
 import org.koin.core.context.GlobalContext
 
 class RemoteBookWebDav(
@@ -26,10 +25,10 @@ class RemoteBookWebDav(
 
     private val otherSettingsGateway get() = GlobalContext.get().get<OtherSettingsGateway>()
 
-    init {
+    override suspend fun ensureRootDirectory() {
         // 默认书库由 WebDAV 初始化流程验证过，独立配置的书库仍需自行准备。
         if (serverID != null) {
-            runBlocking { WebDav(rootBookUrl, authorization).makeAsDir() }
+            WebDav(rootBookUrl, authorization).makeAsDir()
         }
     }
 

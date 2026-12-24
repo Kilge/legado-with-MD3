@@ -53,7 +53,12 @@ class Smb(val url: String, val config: Server.SmbConfig) {
     }
 
     private fun getSmbFile(path: String): SmbFile {
-        val smbUrl = if (path.startsWith("smb://", true)) path else "smb://$path"
+        val normalized = path.trim().replace('\\', '/')
+        val smbUrl = when {
+            normalized.startsWith("smb://", true) -> normalized
+            normalized.startsWith("//") -> "smb:$normalized"
+            else -> "smb://$normalized"
+        }
         return SmbFile(smbUrl, context)
     }
 

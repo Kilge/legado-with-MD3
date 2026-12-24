@@ -13,6 +13,9 @@ abstract class RemoteBookManager {
     open val rootBookUrl: String = ""
     open val serverID: Long? = null
 
+    /** 在 IO 上下文准备远程根目录；构造函数不得做网络请求。 */
+    open suspend fun ensureRootDirectory() {}
+
     companion object {
         /** Dispatch by server type (SMB / WebDAV). */
         fun fromPath(path: String): RemoteBookManager {

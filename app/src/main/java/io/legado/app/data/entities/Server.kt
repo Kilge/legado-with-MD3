@@ -63,9 +63,10 @@ data class Server(
     }
 
     private fun joinRootUrl(baseUrl: String, path: String?): String {
-        val normalized = path.orEmpty().replace("\\", "/").trim('/')
-        if (normalized.isBlank()) return baseUrl
-        return baseUrl.trimEnd('/') + "/" + normalized
+        val normalizedBase = baseUrl.trim()
+        val normalizedPath = path.orEmpty().trim().replace("\\", "/").trim('/')
+        if (normalizedPath.isBlank()) return normalizedBase
+        return normalizedBase.trimEnd('/') + "/" + normalizedPath
     }
 
     @Parcelize

@@ -14,7 +14,6 @@ import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.isContentScheme
-import kotlinx.coroutines.runBlocking
 import org.koin.core.context.GlobalContext
 import java.io.File
 
@@ -27,8 +26,8 @@ class RemoteBookSmb(
 
     private val otherSettingsGateway get() = GlobalContext.get().get<OtherSettingsGateway>()
 
-    init {
-        runBlocking { Smb(rootBookUrl, config).makeAsDir() }
+    override suspend fun ensureRootDirectory() {
+        Smb(rootBookUrl, config).makeAsDir()
     }
 
     @Throws(Exception::class)
